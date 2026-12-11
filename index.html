@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://world.openfoodfacts.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B0F19">
+<title>Restokr</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{color-scheme:dark;--bg:#0B0F19;--card:#111725;--card2:#18202F;--line:#232C3D;--ink:#E8ECF3;--muted:#8B95A8;--acc:#10B981;--accd:#06281D;--warn:#FB923C;--danger:#F05252;--head:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:var(--head);margin:0;line-height:1.1}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.muted{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{max-width:560px;margin:0 auto;min-height:100%;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 96px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+header h1{font-size:34px;letter-spacing:-.02em}
+header h1 b{color:var(--acc)}
+#sync{font-size:13px;color:var(--muted);text-align:end}
+.view{display:none}.view.on{display:block}
+.vh{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:8px 0 14px}
+.vh h2{font-size:26px}
+.btn{min-height:44px;border:0;border-radius:12px;padding:10px 16px;background:var(--card2);font-weight:600}
+.btn.pri{background:var(--acc);color:#04130D}
+.btn.ghost{background:transparent;border:1px solid var(--line)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+.btn.danger{background:transparent;border:1px solid #5a2430;color:#ff8a94}
+</style>
+<div id="app">
+<header>
+<h1>Restokr<b>.</b></h1>
+<div id="sync">Lädt…</div>
+</header>
+
+<style>
+#alerts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+.al{border-radius:16px;padding:14px;background:var(--card)}
+.al p{margin:0}.al .n{font-family:var(--head);font-size:40px;font-weight:700;line-height:1}
+.al.r .n{color:var(--danger)}.al.o .n{color:var(--warn)}
+.al .t{font-size:14px;color:var(--muted)}
+#filters{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;scrollbar-width:none}
+#filters button{flex:none;min-height:36px;border-radius:999px;border:1px solid var(--line);background:transparent;padding:4px 14px;font-size:14px}
+#filters button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#search{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:10px 14px;font-size:16px;margin-bottom:10px}
+.list{display:grid;gap:8px}
+.it{display:grid;grid-template-columns:6px 1fr auto;gap:12px;align-items:center;background:var(--card);border-radius:14px;padding:12px 12px 12px 0;overflow:hidden}
+.it .bar{align-self:stretch;background:transparent}
+.it.expired .bar{background:var(--danger)}.it.soon .bar{background:var(--warn)}
+.it .nm{font-weight:600;overflow-wrap:anywhere}
+.it .sub{font-size:14px;color:var(--muted)}
+.it.expired .ex{color:var(--danger)}.it.soon .ex{color:var(--warn)}
+.it.empty .nm{color:var(--muted);text-decoration:line-through}
+.qty{display:flex;align-items:center;gap:4px}
+.qty button{width:40px;height:40px;border-radius:10px;border:0;background:var(--card2);font-size:20px;line-height:1}
+.qty span{min-width:44px;text-align:center;font-weight:600;font-size:14px;white-space:nowrap}
+.empty-state{background:var(--card);border-radius:16px;padding:24px;text-align:center}
+.empty-state p{margin:0 0 14px}
+.sample{font-size:13px;color:var(--muted);margin:10px 2px 0}
+</style>
+<section class="view on" id="v-stock">
+<div id="alerts"></div>
+<div class="vh"><h2>Vorrat</h2><button class="btn pri sm" id="add">+ Artikel</button></div>
+<input id="search" type="search" placeholder="Artikel suchen" aria-label="Artikel suchen">
+<div id="filters"></div>
+<div class="list" id="items"></div>
+<p class="sample" id="sampleNote" hidden>Beispieldaten – du kannst sie bearbeiten oder löschen.</p>
+</section>
+
+<style>
+.sec{margin:20px 0 8px;font-size:14px;font-weight:600;color:var(--muted)}
+.sh{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:10px 12px}
+.sh .grow{flex:1}
+.sh .nm{font-weight:600;overflow-wrap:anywhere}.sh .sub{font-size:14px;color:var(--muted)}
+.chk{width:28px;height:28px;flex:none;border-radius:8px;border:2px solid var(--muted);background:transparent;display:grid;place-items:center}
+.chk:hover{border-color:var(--acc)}
+.addrow{display:flex;gap:8px;margin-top:10px}
+.addrow input{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:10px 14px;font-size:16px}
+</style>
+<section class="view" id="v-shop">
+<div class="vh"><h2>Einkaufsliste</h2><button class="btn ghost sm" id="copyList">Kopieren</button></div>
+<p class="sec">Unter der Mindestmenge</p>
+<div class="list" id="autoList"></div>
+<p class="sec">Von Rezepten und eigene Einträge</p>
+<div class="list" id="manList"></div>
+<form class="addrow" id="manForm"><input id="manInput" maxlength="100" placeholder="Eintrag hinzufügen" aria-label="Eintrag hinzufügen"><button class="btn pri">+</button></form>
+</section>
+
+<style>
+.scanbox{background:var(--card);border-radius:20px;padding:18px}
+.scanbox>.btn{width:100%}
+#scanMsg{min-height:24px;margin:12px 0 0}
+#scanMsg.err{color:var(--warn)}
+.hint{font-size:14px;color:var(--muted);margin:12px 4px 0}
+.res{display:flex;gap:12px;align-items:center;width:100%;text-align:start;background:var(--card2);border:0;border-radius:12px;padding:10px 12px;min-height:56px}
+.res .nm{font-weight:600;overflow-wrap:anywhere}.res .sub{font-size:13px;color:var(--muted)}
+#results{display:grid;gap:8px;margin-top:10px}
+#cam{position:fixed;inset:0;z-index:30;background:#000;display:none;flex-direction:column}
+#cam.on{display:flex}
+#cam video{flex:1;width:100%;object-fit:cover;min-height:0}
+#cam .frame{position:absolute;left:10%;right:10%;top:38%;height:22%;border:3px solid var(--acc);border-radius:16px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45)}
+#cam .frame::after{content:"";position:absolute;left:6%;right:6%;top:50%;height:2px;background:var(--acc);animation:scan 1.6s ease-in-out infinite alternate}
+@keyframes scan{from{transform:translateY(-30px)}to{transform:translateY(30px)}}
+#cam .bot{position:absolute;left:0;right:0;bottom:0;padding:16px 16px calc(env(safe-area-inset-bottom) + 20px);text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.8))}
+#cam .bot p{margin:0 0 12px;color:#fff}
+</style>
+<section class="view" id="v-scan">
+<div class="vh"><h2>Scannen und suchen</h2></div>
+<div class="scanbox">
+<button class="btn pri" id="camBtn">Kamera starten</button>
+<form class="addrow" id="codeForm"><input id="codeInput" maxlength="16" inputmode="numeric" placeholder="Barcode eintippen" aria-label="Barcode eintippen"><button class="btn">OK</button></form>
+<p id="scanMsg" role="status"></p>
+</div>
+<p class="sec">Produkt suchen bei Open Food Facts</p>
+<form class="addrow" id="offForm" style="margin-top:0"><input id="offInput" maxlength="80" type="search" placeholder="z. B. Barilla Spaghetti" aria-label="Produkt suchen"><button class="btn pri">Suchen</button></form>
+<div id="results"></div>
+<p class="hint">Die Prüfziffer wird lokal kontrolliert, bevor Restokr online sucht. Gefundene Produkte speichert Restokr auf dem Handy, beim nächsten Scan klappt es auch ohne Internet. Produktdaten: Open Food Facts (ODbL).</p>
+</section>
+
+<style>
+.rc{background:var(--card);border-radius:16px;margin-bottom:10px;overflow:hidden}
+.rc>button{all:unset;box-sizing:border-box;display:flex;width:100%;gap:12px;align-items:center;padding:14px;cursor:pointer}
+.rc>button:focus-visible{outline:2px solid var(--acc)}
+.rc .grow{flex:1}
+.rc h3{font-size:19px}
+.rc .sub{font-size:14px;color:var(--muted)}
+.pts{flex:none;min-width:48px;text-align:center;border-radius:12px;background:var(--accd);color:var(--acc);font-family:var(--head);font-weight:700;font-size:20px;padding:6px 8px}
+.rb{display:none;padding:0 14px 16px}
+.rc.open .rb{display:block}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+.chip{border-radius:999px;padding:4px 10px;font-size:14px;background:var(--card2)}
+.chip.have{background:var(--accd);color:#6EE7B7}
+.chip.soon{background:#3a2412;color:var(--warn)}
+.chip.miss{background:transparent;border:1px dashed #4a5468;color:var(--muted)}
+.rb p{margin:0 0 12px}
+</style>
+<section class="view" id="v-rec">
+<div class="vh"><h2>Rezepte</h2></div>
+<p class="muted" style="margin:-6px 0 14px;font-size:15px">Was bald abläuft, kommt zuerst. Mehr Punkte heisst dringender.</p>
+<div id="recipes"></div>
+</section>
+</div>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;background:rgba(11,15,25,.94);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+nav button{border:0;background:transparent;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;color:var(--muted);position:relative}
+nav button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{color:var(--acc)}
+nav .badge{position:absolute;top:8px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:var(--danger);color:#fff;font-size:11px;font-weight:600;display:grid;place-items:center;padding:0 5px}
+</style>
+<nav><div>
+<button data-v="stock" class="on"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 7l1 13h14l1-13M9 7V4h6v3"/></svg>Vorrat<span class="badge" id="bStock" hidden></span></button>
+<button data-v="shop"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Liste<span class="badge" id="bShop" hidden></span></button>
+<button data-v="scan"><svg viewBox="0 0 24 24"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>Scannen</button>
+<button data-v="rec"><svg viewBox="0 0 24 24"><path d="M6 13h12a6 6 0 0 1-12 0zM8 4c0 2 2 2 2 4M12 4c0 2 2 2 2 4M5 21h14"/></svg>Rezepte</button>
+</div></nav>
+
+<style>
+#sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10;display:none}
+#sheetBg.on{display:block}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:11;background:var(--card);border-radius:22px 22px 0 0;max-height:92vh;overflow-y:auto;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px);transform:translateY(105%);transition:transform .22s ease}
+#sheet.on{transform:none}
+#sheet form{max-width:560px;margin:0 auto;display:grid;gap:12px}
+#sheet h3{font-size:22px;margin-bottom:2px}
+.f label{display:block;font-size:14px;color:var(--muted);margin-bottom:4px}
+.f input,.f select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:10px 12px;font-size:16px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.err{color:var(--warn);font-size:14px;margin:0}
+.acts{display:flex;gap:10px;margin-top:4px}.acts .btn{flex:1}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 80px);transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 12px 10px 16px;display:flex;gap:12px;align-items:center;z-index:20;transition:.2s;max-width:calc(100% - 32px);font-size:15px}
+#toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#toast button{border:0;background:transparent;color:#0a8a5f;font-weight:700;min-height:36px}
+</style>
+<div id="sheetBg"></div>
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="fTitle">
+<form id="itemForm" novalidate>
+<h3 id="fTitle">Artikel erfassen</h3>
+<div class="f"><label for="fName">Name</label><input id="fName" autocomplete="off" maxlength="100"></div>
+<div class="two">
+<div class="f"><label for="fCat">Kategorie</label><select id="fCat"></select></div>
+<div class="f"><label for="fExp">Ablaufdatum</label><input id="fExp" type="date"></div>
+</div>
+<div class="two">
+<div class="f"><label for="fQty">Menge</label><input id="fQty" type="number" max="100000" inputmode="decimal" min="0" step="any"></div>
+<div class="f"><label for="fUnit">Einheit</label><select id="fUnit"></select></div>
+</div>
+<div class="two">
+<div class="f"><label for="fMin">Mindestmenge</label><input id="fMin" type="number" max="100000" inputmode="decimal" min="0" step="any" placeholder="keine"></div>
+<div class="f"><label for="fCode">Barcode</label><input id="fCode" maxlength="16" inputmode="numeric" placeholder="optional"></div>
+</div>
+<p class="err" id="fErr" role="alert"></p>
+<div class="acts"><button type="button" class="btn ghost" id="fCancel">Abbrechen</button><button class="btn pri">Speichern</button></div>
+<button type="button" class="btn danger" id="fDel" hidden>Artikel löschen</button>
+</form>
+</div>
+<div id="cam" role="dialog" aria-label="Barcode scannen"><video id="video" playsinline muted></video><div class="frame"></div><div class="bot"><p>Barcode in den Rahmen halten</p><button class="btn" id="camClose">Abbrechen</button></div></div>
+<div id="toast" role="status"><span id="tMsg"></span><button id="tUndo" hidden>Rückgängig</button></div>
+
+<script src="app.js" defer></script>
+</body>
+</html>
