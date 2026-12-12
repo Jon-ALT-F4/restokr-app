@@ -1,7 +1,7 @@
 // Offline-Cache nur für die eigenen App-Dateien.
 // Antworten von Open Food Facts werden nie gecacht.
-const CACHE = "restokr-v1";
-const FILES = ["./", "index.html", "app.js", "manifest.json", "icon-192.png", "icon-512.png"];
+const CACHE = "restokr-v2";
+const FILES = ["./", "index.html", "receipt.js", "app.js", "manifest.json", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

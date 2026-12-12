@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://world.openfoodfacts.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://world.openfoodfacts.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0B0F19">
@@ -117,18 +117,41 @@ header h1 b{color:var(--acc)}
 @keyframes scan{from{transform:translateY(-30px)}to{transform:translateY(30px)}}
 #cam .bot{position:absolute;left:0;right:0;bottom:0;padding:16px 16px calc(env(safe-area-inset-bottom) + 20px);text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.8))}
 #cam .bot p{margin:0 0 12px;color:#fff}
+#rc{position:fixed;inset:0;z-index:25;background:var(--bg);display:none;flex-direction:column}
+#rc.on{display:flex}
+#rc .top{padding:calc(env(safe-area-inset-top) + 14px) 16px 10px;border-bottom:1px solid var(--line)}
+#rc .top h3{font-size:22px}
+#rc .body{flex:1;overflow-y:auto;padding:12px 16px}
+#rc .foot{display:flex;gap:10px;padding:12px 16px calc(env(safe-area-inset-bottom) + 12px);border-top:1px solid var(--line)}
+#rc .foot .btn{flex:1}
+.prog{height:8px;border-radius:4px;background:var(--card2);overflow:hidden;margin:14px 0 8px}
+.prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.rr{background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:8px;display:grid;gap:8px}
+.rr.off{opacity:.45}
+.rr .l1{display:flex;gap:10px;align-items:center}
+.rr .l1 input[type=text]{flex:1}
+.rr input,.rr select{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:6px 10px;font-size:16px;width:100%}
+.rr input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--acc)}
+.rr .l2{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(0,1.2fr);gap:6px}
+.rr .l3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:6px;align-items:center}
+.rr .est{font-size:13px;color:var(--muted)}
+.rr .est.guess{color:var(--warn)}
+#rcRaw{white-space:pre-wrap;font-size:13px;color:var(--muted);background:var(--card);border-radius:10px;padding:10px;margin-top:6px}
+
 </style>
 <section class="view" id="v-scan">
 <div class="vh"><h2>Scannen und suchen</h2></div>
 <div class="scanbox">
-<button class="btn pri" id="camBtn">Kamera starten</button>
+<button class="btn pri" id="camBtn">Barcode scannen</button>
+<label class="btn" for="rcptFile" style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:10px">Kassenzettel scannen</label>
+<input id="rcptFile" type="file" accept="image/*" capture="environment" hidden>
 <form class="addrow" id="codeForm"><input id="codeInput" maxlength="16" inputmode="numeric" placeholder="Barcode eintippen" aria-label="Barcode eintippen"><button class="btn">OK</button></form>
 <p id="scanMsg" role="status"></p>
 </div>
 <p class="sec">Produkt suchen bei Open Food Facts</p>
 <form class="addrow" id="offForm" style="margin-top:0"><input id="offInput" maxlength="80" type="search" placeholder="z. B. Barilla Spaghetti" aria-label="Produkt suchen"><button class="btn pri">Suchen</button></form>
 <div id="results"></div>
-<p class="hint">Die Prüfziffer wird lokal kontrolliert, bevor Restokr online sucht. Gefundene Produkte speichert Restokr auf dem Handy, beim nächsten Scan klappt es auch ohne Internet. Produktdaten: Open Food Facts (ODbL).</p>
+<p class="hint">Die Prüfziffer wird lokal kontrolliert, bevor Restokr online sucht. Kassenzettel werden direkt auf dem Handy gelesen, das Foto verlässt das Gerät nicht. Gefundene Produkte speichert Restokr auf dem Handy, beim nächsten Scan klappt es auch ohne Internet. Produktdaten: Open Food Facts (ODbL).</p>
 </section>
 
 <style>
@@ -209,8 +232,10 @@ nav .badge{position:absolute;top:8px;left:calc(50% + 6px);min-width:18px;height:
 </form>
 </div>
 <div id="cam" role="dialog" aria-label="Barcode scannen"><video id="video" playsinline muted></video><div class="frame"></div><div class="bot"><p>Barcode in den Rahmen halten</p><button class="btn" id="camClose">Abbrechen</button></div></div>
+<div id="rc" role="dialog" aria-modal="true" aria-labelledby="rcTitle"><div class="top"><h3 id="rcTitle">Kassenzettel</h3><p class="muted" id="rcSub" style="margin:4px 0 0;font-size:14px"></p></div><div class="body" id="rcBody"></div><div class="foot"><button class="btn ghost" id="rcCancel">Abbrechen</button><button class="btn pri" id="rcAdd" disabled>Hinzufügen</button></div></div>
 <div id="toast" role="status"><span id="tMsg"></span><button id="tUndo" hidden>Rückgängig</button></div>
 
+<script src="receipt.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

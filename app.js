@@ -262,7 +262,7 @@ $("#results").onclick = e => {
 
 /* Live-Kamera: BarcodeDetector (Android), sonst ZXing (iPhone) */
 let zxingP = null, stream = null, loop = null, zReader = null;
-const loadZxing = () => zxingP ||= new Promise((ok, no) => { const s = document.createElement("script"); s.crossOrigin = "anonymous"; s.referrerPolicy = "no-referrer"; s.src = "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"; s.onload = () => ok(window.ZXing); s.onerror = no; document.head.appendChild(s); });
+const loadZxing = () => zxingP ||= new Promise((ok, no) => { const s = document.createElement("script"); s.src = "vendor/zxing.min.js"; s.onload = () => ok(window.ZXing); s.onerror = () => { zxingP = null; no(new Error("load")); }; document.head.appendChild(s); });
 function stopCam(){
   clearInterval(loop); loop = null;
   try{ zReader?.reset(); }catch(e){} zReader = null;
@@ -293,6 +293,95 @@ $("#camBtn").onclick = async () => {
     stopCam();
     msg(err?.name === "NotAllowedError" ? "Kamerazugriff verweigert. Erlaube die Kamera in den Browser-Einstellungen." : "Kamera nicht verfügbar. Tippe die Nummer ein.", true);
   }
+};
+
+/* Kassenzettel: Texterkennung auf dem Handy (Tesseract), dann Prüfliste */
+let tessP = null, rcItems = [];
+const loadTess = () => tessP ||= new Promise((ok, no) => { const s = document.createElement("script"); s.src = "vendor/tesseract.min.js"; s.onload = () => ok(window.Tesseract); s.onerror = () => { tessP = null; no(new Error("load")); }; document.head.appendChild(s); });
+const rcParser = new window.RestokrReceipt.ReceiptParser();
+const rcEst = new window.RestokrReceipt.ExpiryEstimator();
+function rcOpen(sub){ $("#rcSub").textContent = sub; $("#rc").classList.add("on"); }
+function rcClose(){ $("#rc").classList.remove("on"); rcItems = []; $("#rcBody").textContent = ""; $("#rcAdd").disabled = true; }
+$("#rcCancel").onclick = rcClose;
+
+// Foto verkleinern und in Graustufen umwandeln, das hilft der Erkennung
+async function prepImage(file){
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width*scale); c.height = Math.round(bmp.height*scale);
+  const g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+  const img = g.getImageData(0, 0, c.width, c.height), d = img.data;
+  for(let i = 0; i < d.length; i += 4){ let y = 0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2]; y = Math.max(0, Math.min(255, (y - 128) * 1.4 + 140)); d[i] = d[i+1] = d[i+2] = y; }
+  g.putImageData(img, 0, 0); return c;
+}
+
+$("#rcptFile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if(!f) return;
+  if(f.size > 25e6){ msg("Das Foto ist zu gross.", true); return; }
+  rcOpen("Text wird erkannt. Das Foto bleibt auf dem Handy.");
+  $("#rcBody").innerHTML = `<div class="prog"><i id="rcBar"></i></div><p class="muted" id="rcStep">Texterkennung wird geladen…</p>`;
+  let worker = null;
+  try{
+    const T = await loadTess();
+    const canvas = await prepImage(f);
+    worker = await T.createWorker("deu", 1, {
+      workerPath: "vendor/worker.min.js", corePath: "vendor/", langPath: "vendor/", workerBlobURL: false,
+      logger: m => { const bar = $("#rcBar"); if(!bar) return; if(m.status === "recognizing text"){ bar.style.width = Math.round(m.progress*100) + "%"; $("#rcStep").textContent = `Text wird erkannt… ${Math.round(m.progress*100)} %`; } else if(m.status) $("#rcStep").textContent = "Wird vorbereitet…"; }
+    });
+    await worker.setParameters({tessedit_pageseg_mode: "6", preserve_interword_spaces: "1"});
+    const { data } = await worker.recognize(canvas);
+    if(!$("#rc").classList.contains("on")) return;
+    rcItems = rcParser.parse(data.text).slice(0, 80).map(it => ({...it, on: true, expiry: rcEst.dateFrom(it.days)}));
+    rcRender(data.text);
+  }catch(err){
+    $("#rcBody").innerHTML = `<p>Der Kassenzettel konnte nicht gelesen werden.</p><p class="muted">Leg ihn flach hin, sorge für gutes Licht und fotografiere ihn möglichst gerade von oben.</p>`;
+  }finally{ try{ await worker?.terminate(); }catch(e){} }
+};
+
+function rcRender(raw){
+  const opt = (list, v) => list.map(x => `<option${x===v?" selected":""}>${esc(x)}</option>`).join("");
+  $("#rcSub").textContent = rcItems.length ? `${rcItems.length} Produkte erkannt. Prüfe Namen, Menge und Datum.` : "Keine Produkte erkannt.";
+  $("#rcBody").innerHTML = rcItems.map((it, i) => `<div class="rr${it.on?"":" off"}" data-i="${i}">
+<div class="l1"><input type="checkbox" data-k="on" ${it.on?"checked":""} aria-label="Übernehmen"><input type="text" data-k="name" maxlength="100" value="${esc(it.name)}" aria-label="Name"></div>
+<div class="l2"><input type="number" data-k="qty" inputmode="decimal" min="0" max="100000" step="any" value="${it.qty}" aria-label="Menge"><select data-k="unit" aria-label="Einheit">${opt(UNITS, it.unit)}</select><select data-k="category" aria-label="Kategorie">${opt(CATS, it.category)}</select></div>
+<div class="l3"><input type="date" data-k="expiry" value="${it.expiry||""}" aria-label="Ablaufdatum"><span class="est${it.known?"":" guess"}">${it.expiry ? (it.known ? `geschätzt, ${it.days} Tage` : "grob geschätzt") : "läuft nicht ab"}</span></div></div>`).join("")
+    + `<details style="margin-top:12px"><summary class="muted" style="font-size:14px;min-height:36px">Erkannter Text</summary><div id="rcRaw"></div></details>`;
+  $("#rcRaw").textContent = raw;
+  rcCount();
+}
+function rcCount(){ const n = rcItems.filter(x => x.on && x.name.trim()).length; const b = $("#rcAdd"); b.disabled = !n; b.textContent = n ? `${n} hinzufügen` : "Hinzufügen"; }
+$("#rcBody").addEventListener("input", e => {
+  const row = e.target.closest("[data-i]"), k = e.target.dataset.k; if(!row || !k) return;
+  const it = rcItems[+row.dataset.i];
+  if(k === "on"){ it.on = e.target.checked; row.classList.toggle("off", !it.on); }
+  else if(k === "qty") it.qty = Number(e.target.value);
+  else if(k === "expiry"){ it.expiry = e.target.value || null; const s = row.querySelector(".est"); s.textContent = it.expiry ? "von dir gesetzt" : "kein Datum"; s.className = "est"; }
+  else it[k] = e.target.value.slice(0, 100);
+  rcCount();
+});
+$("#rcBody").addEventListener("change", e => { if(e.target.dataset.k === "on") rcCount(); });
+
+// Vorhandener Artikel (gleicher Name und Einheit): Menge erhöhen, sonst neu anlegen
+$("#rcAdd").onclick = () => {
+  if(!store) return;
+  let added = 0, merged = 0;
+  for(const it of rcItems){
+    const name = it.name.trim().slice(0, 100);
+    if(!it.on || !name) continue;
+    const qty = Number.isFinite(it.qty) && it.qty > 0 && it.qty <= 100000 ? it.qty : 1;
+    const unit = UNITS.includes(it.unit) ? it.unit : "Stk", category = CATS.includes(it.category) ? it.category : "Lebensmittel";
+    const expiry = /^\d{4}-\d{2}-\d{2}$/.test(it.expiry || "") ? it.expiry : null;
+    const hit = Object.entries(state.items).find(([, v]) => v.name.toLocaleLowerCase("de") === name.toLocaleLowerCase("de") && v.unit === unit);
+    if(hit){
+      const [id, v] = hit;
+      // Das frühere Ablaufdatum bleibt, damit nichts unbemerkt abläuft
+      const keep = v.qty > 0 && v.expiry && (!expiry || v.expiry < expiry) ? v.expiry : (expiry || v.expiry);
+      store.save("items", id, {...v, qty: Math.round((v.qty + qty) * 1000) / 1000, expiry: keep}); merged++;
+    } else { store.save("items", uid(), {name, category, qty, unit, expiry, min: null, barcode: null, at: Date.now()}); added++; }
+  }
+  rcClose();
+  toast(`${added} neu, ${merged} aufgestockt`);
+  document.querySelector('nav button[data-v="stock"]').click();
 };
 
 /* --- Beispieldaten (nur auf Knopfdruck) --- */

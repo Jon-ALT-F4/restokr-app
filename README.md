@@ -1,7 +1,8 @@
 # Restokr – Handy-App
 
 Restokr als installierbare Web-App (PWA): Vorrat, Ablaufwarnungen, Einkaufsliste,
-Rezeptvorschläge, Live-Barcode-Scan und Produktsuche bei Open Food Facts.
+Rezeptvorschläge, Live-Barcode-Scan, Produktsuche bei Open Food Facts und
+Kassenzettel-Scan mit geschätztem Ablaufdatum.
 
 ## Installieren (GitHub Pages)
 
@@ -18,9 +19,12 @@ Die Kamera funktioniert nur über HTTPS. GitHub Pages liefert das automatisch.
 ## Sicherheit und Datenschutz
 
 - Daten bleiben auf dem Handy (localStorage). Es gibt keinen Server, kein Konto, kein Tracking.
-- Content Security Policy: Skripte nur aus der App selbst und genau eine gepinnte Datei
-  (ZXing 0.21.3 von jsDelivr, nur fürs iPhone nötig). Netzwerkzugriffe nur zu
-  `world.openfoodfacts.org`. Keine Inline-Skripte, keine Formulare nach aussen.
+- Content Security Policy: Skripte nur aus der App selbst (`script-src 'self'`), keine
+  Inline-Skripte, keine CDNs. Netzwerkzugriffe nur zu `world.openfoodfacts.org`.
+- Bibliotheken liegen im Ordner `vendor/` (ZXing 0.21.3, Tesseract.js 5.1.1 mit
+  deutschem Sprachpaket, Lizenzen dabei). Es wird nichts von fremden Servern nachgeladen.
+- Kassenzettel werden mit Tesseract direkt auf dem Handy gelesen. Das Foto verlässt
+  das Gerät nie und wird nicht gespeichert.
 - Keine Google Fonts und keine anderen Drittanbieter.
 - Alle Texte aus Open Food Facts und aus dem Speicher werden escaped (kein XSS).
   Gespeicherte Daten werden beim Start geprüft und bereinigt.
@@ -30,7 +34,11 @@ Die Kamera funktioniert nur über HTTPS. GitHub Pages liefert das automatisch.
   wenn die App in den Hintergrund geht sofort gestoppt.
 - Der Service Worker cacht nur die eigenen App-Dateien, nie Antworten von Open Food Facts.
 
-Optional noch strenger: ZXing herunterladen und als `zxing.min.js` ins Repo legen,
-dann in `app.js` und in der CSP die jsDelivr-Adresse durch `zxing.min.js` ersetzen.
+## Kassenzettel
+
+Foto vom Bon machen (flach, gutes Licht, gerade von oben). Restokr erkennt Produktzeilen,
+übersetzt typische Abkürzungen (z. B. «M-CL VOLLM» → Vollmilch), schätzt Kategorie,
+Einheit und Ablaufdatum (`receipt.js`) und zeigt alles zum Prüfen an. Vorhandene Artikel
+mit gleichem Namen und gleicher Einheit werden aufgestockt, das frühere Ablaufdatum bleibt.
 
 Produktdaten: © Open Food Facts contributors, Lizenz ODbL.
