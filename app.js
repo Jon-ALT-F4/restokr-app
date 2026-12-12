@@ -296,7 +296,7 @@ $("#camBtn").onclick = async () => {
 };
 
 /* Kassenzettel: Texterkennung auf dem Handy (Tesseract), dann Prüfliste */
-let tessP = null, rcItems = [];
+let tessP = null, rcItems = [], rcRaw = "";
 const loadTess = () => tessP ||= new Promise((ok, no) => { const s = document.createElement("script"); s.src = "vendor/tesseract.min.js"; s.onload = () => ok(window.Tesseract); s.onerror = () => { tessP = null; no(new Error("load")); }; document.head.appendChild(s); });
 const rcParser = new window.RestokrReceipt.ReceiptParser();
 const rcEst = new window.RestokrReceipt.ExpiryEstimator();
@@ -331,7 +331,7 @@ $("#rcptFile").onchange = async e => {
     await worker.setParameters({tessedit_pageseg_mode: "6", preserve_interword_spaces: "1"});
     const { data } = await worker.recognize(canvas);
     if(!$("#rc").classList.contains("on")) return;
-    rcItems = rcParser.parse(data.text).slice(0, 80).map(it => ({...it, on: true, expiry: rcEst.dateFrom(it.days)}));
+    rcItems = rcParser.parse(data.text).slice(0, 150).map(it => ({...it, on: true, orig: it.name, expiry: rcEst.dateFrom(it.days)}));
     rcRender(data.text);
   }catch(err){
     $("#rcBody").innerHTML = `<p>Der Kassenzettel konnte nicht gelesen werden.</p><p class="muted">Leg ihn flach hin, sorge für gutes Licht und fotografiere ihn möglichst gerade von oben.</p>`;
@@ -340,13 +340,15 @@ $("#rcptFile").onchange = async e => {
 
 function rcRender(raw){
   const opt = (list, v) => list.map(x => `<option${x===v?" selected":""}>${esc(x)}</option>`).join("");
-  $("#rcSub").textContent = rcItems.length ? `${rcItems.length} Produkte erkannt. Prüfe Namen, Menge und Datum.` : "Keine Produkte erkannt.";
+  const found = rcItems.filter(x => !x.manual).length;
+  $("#rcSub").textContent = found ? `${found} Produkte erkannt. Prüfe Namen, Menge und Datum.` : "Keine Produkte erkannt.";
   $("#rcBody").innerHTML = rcItems.map((it, i) => `<div class="rr${it.on?"":" off"}" data-i="${i}">
 <div class="l1"><input type="checkbox" data-k="on" ${it.on?"checked":""} aria-label="Übernehmen"><input type="text" data-k="name" maxlength="100" value="${esc(it.name)}" aria-label="Name"></div>
 <div class="l2"><input type="number" data-k="qty" inputmode="decimal" min="0" max="100000" step="any" value="${it.qty}" aria-label="Menge"><select data-k="unit" aria-label="Einheit">${opt(UNITS, it.unit)}</select><select data-k="category" aria-label="Kategorie">${opt(CATS, it.category)}</select></div>
-<div class="l3"><input type="date" data-k="expiry" value="${it.expiry||""}" aria-label="Ablaufdatum"><span class="est${it.known?"":" guess"}">${it.expiry ? (it.known ? `geschätzt, ${it.days} Tage` : "grob geschätzt") : "läuft nicht ab"}</span></div></div>`).join("")
+<div class="l3"><input type="date" data-k="expiry" value="${it.expiry||""}" aria-label="Ablaufdatum"><span class="est${it.known?"":" guess"}">${it.manual && !it.name ? "wird nach dem Namen geschätzt" : it.expiry ? (it.known ? `geschätzt, ${it.days} Tage` : "grob geschätzt") : "läuft nicht ab"}</span></div></div>`).join("")
+    + `<button class="btn ghost" id="rcMore" style="width:100%;margin-top:4px">+ Produkt hinzufügen</button>`
     + `<details style="margin-top:12px"><summary class="muted" style="font-size:14px;min-height:36px">Erkannter Text</summary><div id="rcRaw"></div></details>`;
-  $("#rcRaw").textContent = raw;
+  rcRaw = raw; $("#rcRaw").textContent = raw;
   rcCount();
 }
 function rcCount(){ const n = rcItems.filter(x => x.on && x.name.trim()).length; const b = $("#rcAdd"); b.disabled = !n; b.textContent = n ? `${n} hinzufügen` : "Hinzufügen"; }
@@ -355,9 +357,26 @@ $("#rcBody").addEventListener("input", e => {
   const it = rcItems[+row.dataset.i];
   if(k === "on"){ it.on = e.target.checked; row.classList.toggle("off", !it.on); }
   else if(k === "qty") it.qty = Number(e.target.value);
+  if(k === "expiry" || k === "unit" || k === "category") it.touched = true;
   else if(k === "expiry"){ it.expiry = e.target.value || null; const s = row.querySelector(".est"); s.textContent = it.expiry ? "von dir gesetzt" : "kein Datum"; s.className = "est"; }
   else it[k] = e.target.value.slice(0, 100);
   rcCount();
+});
+$("#rcBody").addEventListener("click", e => {
+  if(e.target.id !== "rcMore") return;
+  rcItems.push({manual: true, name: "", orig: "", qty: 1, unit: "Stk", category: "Lebensmittel", days: null, known: true, on: true, expiry: null});
+  rcRender(rcRaw);
+  const inputs = $("#rcBody").querySelectorAll('input[data-k="name"]'); inputs[inputs.length - 1]?.focus();
+});
+// Beim Tippen eines Namens Kategorie, Einheit und Datum neu schätzen, solange nichts von Hand gesetzt ist
+$("#rcBody").addEventListener("focusout", e => {
+  if(e.target.dataset.k !== "name") return;
+  const row = e.target.closest("[data-i]"), it = rcItems[+row.dataset.i];
+  if(it.touched || !it.name.trim() || it.name === it.orig) return;
+  it.orig = it.name;
+  const est = rcEst.estimate(it.name);
+  Object.assign(it, {category: est.category, unit: est.unit, days: est.days, known: est.known, expiry: rcEst.dateFrom(est.days)});
+  rcRender(rcRaw);
 });
 $("#rcBody").addEventListener("change", e => { if(e.target.dataset.k === "on") rcCount(); });
 
